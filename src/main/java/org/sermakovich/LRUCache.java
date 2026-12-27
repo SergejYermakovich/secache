@@ -1,19 +1,45 @@
 package org.sermakovich;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class LRUCache<K, V> implements Cache<K, V> {
-    private static final int SIZE_LIMIT = 100;
-    private final Map<K, PriorityNode<K, V>> CACHE = new ConcurrentHashMap<>(SIZE_LIMIT);
+    private static final int DEFAULT_SIZE_LIMIT = 100;
+    private final int capacity;
+    private final Map<K, PriorityNode<K, V>> CACHE;
 
+
+    private final PriorityNode<K, V> head;
+    private final PriorityNode<K, V> tail;
+
+    public LRUCache() {
+        this(DEFAULT_SIZE_LIMIT);
+    }
+
+    public LRUCache(int capacity) {
+        if (capacity <= 0) {
+            throw new IllegalArgumentException("Capacity must be greater than 0");
+        }
+        this.capacity = capacity;
+        this.CACHE = new ConcurrentHashMap<>(capacity);
+        this.head = new PriorityNode<>(null, null);
+        this.tail = new PriorityNode<>(null, null);
+        this.head.next = this.tail;
+        this.tail.prev = this.head;
+    }
     public static class PriorityNode<K, V> {
         public K key;
         public V value;
 
         PriorityNode<K, V> prev;
         PriorityNode<K, V> next;
+
+        public PriorityNode(K key, V value) {
+            this.key = key;
+            this.value = value;
+        }
     }
 
     @Override
