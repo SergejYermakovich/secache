@@ -1,13 +1,15 @@
 package org.sermakovich;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 public class LRUCache<K, V> implements Cache<K, V> {
     private static final int DEFAULT_SIZE_LIMIT = 100;
     private final int capacity;
-    private final Map<K, PriorityNode<K, V>> CACHE;
+    private final Map<K, PriorityNode<K, V>> cache;
+    private final ReentrantLock lock = new ReentrantLock();
 
     private final PriorityNode<K, V> head;
     private final PriorityNode<K, V> tail;
@@ -21,7 +23,7 @@ public class LRUCache<K, V> implements Cache<K, V> {
             throw new IllegalArgumentException("Capacity must be greater than 0");
         }
         this.capacity = capacity;
-        this.CACHE = new ConcurrentHashMap<>(capacity);
+        this.cache = new HashMap<>(capacity);
         this.head = new PriorityNode<>(null, null);
         this.tail = new PriorityNode<>(null, null);
         this.head.next = this.tail;
@@ -47,23 +49,27 @@ public class LRUCache<K, V> implements Cache<K, V> {
             throw new IllegalArgumentException("Key cannot be null");
         }
 
-        PriorityNode<K, V> existingNode = CACHE.get(key);
-        if (existingNode != null) {
-            existingNode.value = value;
-            placePriorityToTail(existingNode);
-            return;
+        lock.lock();
+        try {
+            PriorityNode<K, V> existingNode = cache.get(key);
+            if (existingNode != null) {
+                existingNode.value = value;
+                placePriorityToHead(existingNode);
+                return;
+            }
+
+            if (cache.size() >= capacity) {
+                PriorityNode<K, V> oldest = tail.prev;
+                lruRemoveElement(oldest);
+                cache.remove(oldest.key);
+            }
+
+            PriorityNode<K, V> newNode = new PriorityNode<>(key, value);
+            lruAddToHead(newNode);
+            cache.put(key, newNode);
+        } finally {
+            lock.unlock();
         }
-
-        if (CACHE.size() >= capacity) {
-            PriorityNode<K, V> oldest = head.next;
-            lruRemoveElement(oldest);
-            CACHE.remove(oldest.key);
-        }
-
-        PriorityNode<K, V> newNode = new PriorityNode<>(key, value);
-        lruAddToTail(newNode);
-        CACHE.put(key, newNode);
-
     }
 
     @Override
@@ -72,24 +78,37 @@ public class LRUCache<K, V> implements Cache<K, V> {
             return Optional.empty();
         }
 
-
-        PriorityNode<K, V> node = CACHE.get(key);
-        if (node == null) {
-            return Optional.empty();
+        lock.lock();
+        try {
+            PriorityNode<K, V> node = cache.get(key);
+            if (node == null) {
+                return Optional.empty();
+            }
+            placePriorityToHead(node);
+            return Optional.ofNullable(node.value);
+        } finally {
+            lock.unlock();
         }
-        placePriorityToTail(node);
-        return Optional.ofNullable(node.value);
     }
-
 
     @Override
     public int size() {
-        return CACHE.size();
+        lock.lock();
+        try {
+            return cache.size();
+        } finally {
+            lock.unlock();
+        }
     }
 
     @Override
     public boolean isEmpty() {
-        return CACHE.isEmpty();
+        lock.lock();
+        try {
+            return cache.isEmpty();
+        } finally {
+            lock.unlock();
+        }
     }
 
     private void lruRemoveElement(PriorityNode<K, V> node) {
@@ -97,16 +116,16 @@ public class LRUCache<K, V> implements Cache<K, V> {
         node.next.prev = node.prev;
     }
 
-    private void lruAddToTail(PriorityNode<K, V> node) {
-        node.prev = tail.prev;
-        node.next = tail;
-        tail.prev.next = node;
-        tail.prev = node;
+
+    private void lruAddToHead(PriorityNode<K, V> node) {
+        node.next = head.next;
+        node.prev = head;
+        head.next.prev = node;
+        head.next = node;
     }
 
-    private void placePriorityToTail(PriorityNode<K, V> node) {
+    private void placePriorityToHead(PriorityNode<K, V> node) {
         lruRemoveElement(node);
-        lruAddToTail(node);
+        lruAddToHead(node);
     }
-
 }
