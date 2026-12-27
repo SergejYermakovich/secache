@@ -1,6 +1,5 @@
 package org.sermakovich;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -9,7 +8,6 @@ public class LRUCache<K, V> implements Cache<K, V> {
     private static final int DEFAULT_SIZE_LIMIT = 100;
     private final int capacity;
     private final Map<K, PriorityNode<K, V>> CACHE;
-
 
     private final PriorityNode<K, V> head;
     private final PriorityNode<K, V> tail;
@@ -29,6 +27,7 @@ public class LRUCache<K, V> implements Cache<K, V> {
         this.head.next = this.tail;
         this.tail.prev = this.head;
     }
+
     public static class PriorityNode<K, V> {
         public K key;
         public V value;
@@ -44,22 +43,44 @@ public class LRUCache<K, V> implements Cache<K, V> {
 
     @Override
     public void set(K key, V value) {
-        CACHE.compute(key, (k, v) -> {
-            if (v == null) {
-                lruAddElement(v.value);
-            }
-            lruRemoveElement(v.value);
+        if (key == null) {
+            throw new IllegalArgumentException("Key cannot be null");
+        }
 
+        PriorityNode<K, V> existingNode = CACHE.get(key);
+        if (existingNode != null) {
+            existingNode.value = value;
+            placePriorityToTail(existingNode);
+            return;
+        }
 
-        });
+        if (CACHE.size() >= capacity) {
+            PriorityNode<K, V> oldest = head.next;
+            lruRemoveElement(oldest);
+            CACHE.remove(oldest.key);
+        }
+
+        PriorityNode<K, V> newNode = new PriorityNode<>(key, value);
+        lruAddToTail(newNode);
+        CACHE.put(key, newNode);
+
     }
 
     @Override
     public Optional<V> get(K key) {
-        PriorityNode<K, V> kvNode = CACHE.get(key);
-        placePriorityToTail(kvNode);
-        return Optional.ofNullable(kvNode.value);
+        if (key == null) {
+            return Optional.empty();
+        }
+
+
+        PriorityNode<K, V> node = CACHE.get(key);
+        if (node == null) {
+            return Optional.empty();
+        }
+        placePriorityToTail(node);
+        return Optional.ofNullable(node.value);
     }
+
 
     @Override
     public int size() {
@@ -71,17 +92,21 @@ public class LRUCache<K, V> implements Cache<K, V> {
         return CACHE.isEmpty();
     }
 
-    private PriorityNode<K, V> lruRemoveElement(V kvNode) {
-        return null;
+    private void lruRemoveElement(PriorityNode<K, V> node) {
+        node.prev.next = node.next;
+        node.next.prev = node.prev;
     }
 
-
-    private PriorityNode<K, V> lruAddElement(V kvNode) {
-        return null;
+    private void lruAddToTail(PriorityNode<K, V> node) {
+        node.prev = tail.prev;
+        node.next = tail;
+        tail.prev.next = node;
+        tail.prev = node;
     }
 
-    private void placePriorityToTail(PriorityNode<K, V> kvNode) {
-
+    private void placePriorityToTail(PriorityNode<K, V> node) {
+        lruRemoveElement(node);
+        lruAddToTail(node);
     }
 
 }
